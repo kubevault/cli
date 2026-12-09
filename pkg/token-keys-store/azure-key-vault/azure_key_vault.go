@@ -26,6 +26,7 @@ import (
 
 	vaultv1a2 "kubevault.dev/apimachinery/apis/kubevault/v1alpha2"
 	"kubevault.dev/cli/pkg/token-keys-store/api"
+	"kubevault.dev/cli/pkg/token-keys-store/keyprefix"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/keyvault/azsecrets"
@@ -206,21 +207,9 @@ func (ti *TokenKeyInfo) getLatestVersion(key string) (string, error) {
 }
 
 func (ti *TokenKeyInfo) NewTokenName() string {
-	sts, err := ti.kubeClient.AppsV1().StatefulSets(ti.vs.Namespace).Get(context.TODO(), ti.vs.Name, metav1.GetOptions{})
+	keyPrefix, err := keyprefix.Of(context.TODO(), ti.kubeClient, ti.vs.Namespace, ti.vs.Name)
 	if err != nil {
 		return ""
-	}
-
-	var keyPrefix string
-	for _, cont := range sts.Spec.Template.Spec.Containers {
-		if cont.Name != vaultv1a2.VaultUnsealerContainerName {
-			continue
-		}
-		for _, arg := range cont.Args {
-			if strings.HasPrefix(arg, "--key-prefix=") {
-				keyPrefix = arg[1+strings.Index(arg, "="):]
-			}
-		}
 	}
 
 	return fmt.Sprintf("%s-root-token", keyPrefix)
@@ -231,25 +220,13 @@ func (ti *TokenKeyInfo) OldTokenName() string {
 }
 
 func (ti *TokenKeyInfo) NewUnsealKeyName(id int) (string, error) {
-	sts, err := ti.kubeClient.AppsV1().StatefulSets(ti.vs.Namespace).Get(context.TODO(), ti.vs.Name, metav1.GetOptions{})
+	keyPrefix, err := keyprefix.Of(context.TODO(), ti.kubeClient, ti.vs.Namespace, ti.vs.Name)
 	if err != nil {
 		return "", err
 	}
 
 	if int64(id) >= ti.vs.Spec.Unsealer.SecretShares {
 		return "", errors.Errorf("unseal-key-%d not available, available id range 0 to %d", id, ti.vs.Spec.Unsealer.SecretShares-1)
-	}
-
-	var keyPrefix string
-	for _, cont := range sts.Spec.Template.Spec.Containers {
-		if cont.Name != vaultv1a2.VaultUnsealerContainerName {
-			continue
-		}
-		for _, arg := range cont.Args {
-			if strings.HasPrefix(arg, "--key-prefix=") {
-				keyPrefix = arg[1+strings.Index(arg, "="):]
-			}
-		}
 	}
 
 	return fmt.Sprintf("%s-unseal-key-%d", keyPrefix, id), nil
