@@ -19,10 +19,13 @@ package cmds
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 
 	engineapi "kubevault.dev/apimachinery/apis/engine/v1alpha1"
 	vaultv1a2 "kubevault.dev/apimachinery/apis/kubevault/v1alpha2"
+	"kubevault.dev/cli/pkg/token-keys-store/workload"
 
 	"github.com/hashicorp/vault/api"
 	"github.com/pkg/errors"
@@ -32,6 +35,7 @@ import (
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/cli-runtime/pkg/resource"
+	"k8s.io/client-go/kubernetes"
 	clientsetscheme "k8s.io/client-go/kubernetes/scheme"
 	cmdutil "k8s.io/kubectl/pkg/cmd/util"
 	kmapi "kmodules.xyz/client-go/api/v1"
@@ -171,7 +175,10 @@ func isApplicable(kc client.Client, req *engineapi.SecretAccessRequest, cond kma
 	return nil
 }
 
-func NewVaultClient(vs *vaultv1a2.VaultServer) (*api.Client, error) {
+// NewVaultClient connects to the Vault API at VAULT_ADDR, which the user port-forwards to a Vault pod. A
+// distributed VaultServer has no pod in this cluster, so it is reached through the URL its AppBinding
+// publishes, which resolves only inside the slice network.
+func NewVaultClient(vs *vaultv1a2.VaultServer, kubeClient kubernetes.Interface) (*api.Client, error) {
 	cfg := api.DefaultConfig()
 
 	tlsConfig := &api.TLSConfig{
@@ -179,10 +186,37 @@ func NewVaultClient(vs *vaultv1a2.VaultServer) (*api.Client, error) {
 	}
 
 	cfg.Address = fmt.Sprintf("%s://%s", vs.Scheme(), VAULT_ADDR)
-	err := cfg.ConfigureTLS(tlsConfig)
+
+	u, err := workload.GetUnsealer(context.TODO(), kubeClient, vs.Namespace, vs.Name)
 	if err != nil {
+		return nil, err
+	}
+	if u.Distributed {
+		cfg.Address, err = distributedAddress(vs, kubeClient)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if err := cfg.ConfigureTLS(tlsConfig); err != nil {
 		return nil, err
 	}
 
 	return api.NewClient(cfg)
+}
+
+func distributedAddress(vs *vaultv1a2.VaultServer, kubeClient kubernetes.Interface) (string, error) {
+	address, err := workload.AppBindingURL(context.TODO(), kubeClient, vs.Namespace, vs.Name)
+	if err != nil {
+		return "", err
+	}
+
+	u, err := url.Parse(address)
+	if err != nil {
+		return "", errors.Wrapf(err, "invalid AppBinding URL %q", address)
+	}
+	if _, err := net.LookupHost(u.Hostname()); err != nil {
+		return "", errors.Errorf("VaultServer %s/%s is distributed: its pods run in the Member clusters and its Vault API is reachable only at %s, which does not resolve here; run this command from a pod inside the slice network", vs.Namespace, vs.Name, address)
+	}
+	return address, nil
 }

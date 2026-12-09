@@ -711,7 +711,7 @@ func generateToken(vs *vaultv1a2.VaultServer, kubeClient kubernetes.Interface) (
 		return "", err
 	}
 
-	client, err := NewVaultClient(vs)
+	client, err := NewVaultClient(vs, kubeClient)
 	if err != nil {
 		return "", err
 	}
@@ -825,7 +825,7 @@ func rotateToken(vs *vaultv1a2.VaultServer, kubeClient kubernetes.Interface) err
 		ti.Clean()
 	}()
 
-	client, err := NewVaultClient(vs)
+	client, err := NewVaultClient(vs, kubeClient)
 	if err != nil {
 		return err
 	}

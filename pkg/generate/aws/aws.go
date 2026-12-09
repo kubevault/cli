@@ -25,9 +25,9 @@ import (
 	vaultv1a2 "kubevault.dev/apimachinery/apis/kubevault/v1alpha2"
 	policyapi "kubevault.dev/apimachinery/apis/policy/v1alpha1"
 	"kubevault.dev/cli/pkg/generate/api"
+	"kubevault.dev/cli/pkg/token-keys-store/workload"
 
 	"github.com/go-errors/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -55,6 +55,8 @@ type AWSGenerator struct {
 	keys        map[string]string
 	kc          client.Client
 	clusterName string
+	distributed bool
+	kubeClient  *kubernetes.Clientset
 }
 
 var _ api.GeneratorInterface = &AWSGenerator{}
@@ -72,21 +74,9 @@ func NewAWSGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[s
 		return nil, err
 	}
 
-	sts, err := kubeClient.AppsV1().StatefulSets(se.Spec.VaultRef.Namespace).Get(ctx, se.Spec.VaultRef.Name, metav1.GetOptions{})
+	u, err := workload.GetUnsealer(ctx, kubeClient, se.Spec.VaultRef.Namespace, se.Spec.VaultRef.Name)
 	if err != nil {
 		return nil, err
-	}
-
-	var clName string
-	for _, cont := range sts.Spec.Template.Spec.Containers {
-		if cont.Name != vaultv1a2.VaultUnsealerContainerName {
-			continue
-		}
-		for _, arg := range cont.Args {
-			if strings.HasPrefix(arg, "--cluster-name=") {
-				clName = arg[1+strings.Index(arg, "="):]
-			}
-		}
 	}
 
 	return &AWSGenerator{
@@ -95,7 +85,9 @@ func NewAWSGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[s
 		se:          se,
 		keys:        keys,
 		kc:          kc,
-		clusterName: clName,
+		clusterName: u.Arg("--cluster-name="),
+		distributed: u.Distributed,
+		kubeClient:  kubeClient,
 	}, nil
 }
 
@@ -130,6 +122,10 @@ func (g *AWSGenerator) Generate() (string, error) {
 }
 
 func (g *AWSGenerator) GetVaultServerURL() (string, error) {
+	if g.distributed {
+		return workload.AppBindingURL(context.TODO(), g.kubeClient, g.se.Spec.VaultRef.Namespace, g.se.Spec.VaultRef.Name)
+	}
+
 	vs := &vaultv1a2.VaultServer{}
 	if err := g.kc.Get(context.TODO(), types.NamespacedName{Namespace: g.se.Spec.VaultRef.Namespace, Name: g.se.Spec.VaultRef.Name}, vs); err != nil {
 		return "", err
