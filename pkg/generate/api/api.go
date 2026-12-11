@@ -21,3 +21,23 @@ type GeneratorInterface interface {
 	GetVaultServerURL() (string, error)
 	GetVaultRoleName() (string, error)
 }
+
+type SecretObject struct {
+	ObjectName string         `json:"objectName,omitempty"`
+	SecretPath string         `json:"secretPath,omitempty"`
+	SecretKey  string         `json:"secretKey,omitempty"`
+	Method     string         `json:"method,omitempty"`
+	SecretArgs map[string]any `json:"secretArgs,omitempty"`
+}
+
+type Options struct {
+	SecretArgs map[string]string
+}
+
+type Option func(*Options)
+
+func WithSecretArgs(args map[string]string) Option {
+	return func(o *Options) {
+		o.SecretArgs = args
+	}
+}

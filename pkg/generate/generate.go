@@ -21,20 +21,23 @@ import (
 	"kubevault.dev/cli/pkg/generate/api"
 	"kubevault.dev/cli/pkg/generate/aws"
 	"kubevault.dev/cli/pkg/generate/azure"
-	es "kubevault.dev/cli/pkg/generate/database/elasticsearch"
-	maria "kubevault.dev/cli/pkg/generate/database/mariadb"
-	mongo "kubevault.dev/cli/pkg/generate/database/mongodb"
-	sql "kubevault.dev/cli/pkg/generate/database/mysql"
-	pg "kubevault.dev/cli/pkg/generate/database/postgres"
-	rd "kubevault.dev/cli/pkg/generate/database/redis"
+	"kubevault.dev/cli/pkg/generate/database"
 	"kubevault.dev/cli/pkg/generate/gcp"
+	"kubevault.dev/cli/pkg/generate/pki"
 
 	"github.com/go-errors/errors"
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-func NewGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient *kubernetes.Clientset) (api.GeneratorInterface, error) {
+func NewGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient kubernetes.Interface, opts ...api.Option) (api.GeneratorInterface, error) {
+	var o api.Options
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&o)
+		}
+	}
+
 	switch role[0] {
 	case engineapi.ResourceKindGCPRole:
 		return gcp.NewGCPGenerator(role, srb, keys, kc, kubeClient)
@@ -42,19 +45,12 @@ func NewGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[stri
 		return aws.NewAWSGenerator(role, srb, keys, kc, kubeClient)
 	case engineapi.ResourceKindAzureRole:
 		return azure.NewAzureGenerator(role, srb, keys, kc, kubeClient)
-	case engineapi.ResourceKindMongoDBRole:
-		return mongo.NewMongoGenerator(role, srb, keys, kc, kubeClient)
-	case engineapi.ResourceKindElasticsearchRole:
-		return es.NewElasticsearchGenerator(role, srb, keys, kc, kubeClient)
-	case engineapi.ResourceKindMySQLRole:
-		return sql.NewMySQLGenerator(role, srb, keys, kc, kubeClient)
-	case engineapi.ResourceKindMariaDBRole:
-		return maria.NewMariaDBGenerator(role, srb, keys, kc, kubeClient)
-	case engineapi.ResourceKindRedisRole:
-		return rd.NewRedisGenerator(role, srb, keys, kc, kubeClient)
-	case engineapi.ResourceKindPostgresRole:
-		return pg.NewPostgresGenerator(role, srb, keys, kc, kubeClient)
+	case engineapi.ResourceKindPKIRole:
+		return pki.NewPKIGenerator(role, srb, keys, kc, kubeClient, o.SecretArgs)
 	default:
+		if database.IsSupportedRole(role[0]) {
+			return database.NewDatabaseGenerator(role, srb, keys, kc, kubeClient)
+		}
 		return nil, errors.New("unknown role")
 	}
 }

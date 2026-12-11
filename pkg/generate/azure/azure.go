@@ -19,19 +19,13 @@ package azure
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	engineapi "kubevault.dev/apimachinery/apis/engine/v1alpha1"
-	vaultv1a2 "kubevault.dev/apimachinery/apis/kubevault/v1alpha2"
-	policyapi "kubevault.dev/apimachinery/apis/policy/v1alpha1"
 	"kubevault.dev/cli/pkg/generate/api"
-	"kubevault.dev/cli/pkg/token-keys-store/workload"
 
-	"github.com/go-errors/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/yaml"
 )
 
 var available = map[string]bool{
@@ -39,28 +33,15 @@ var available = map[string]bool{
 	"client_secret": true,
 }
 
-type SecretObject struct {
-	ObjectName string         `json:"objectName,omitempty"`
-	SecretPath string         `json:"secretPath,omitempty"`
-	SecretKey  string         `json:"secretKey,omitempty"`
-	Method     string         `json:"method,omitempty"`
-	SecretArgs map[string]any `json:"secretArgs,omitempty"`
-}
+type SecretObject = api.SecretObject
 
 type AzureGenerator struct {
-	role        []string
-	srb         *engineapi.SecretRoleBinding
-	se          *engineapi.SecretEngine
-	keys        map[string]string
-	kc          client.Client
-	clusterName string
-	distributed bool
-	kubeClient  *kubernetes.Clientset
+	*api.BaseGenerator
 }
 
 var _ api.GeneratorInterface = &AzureGenerator{}
 
-func NewAzureGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient *kubernetes.Clientset) (*AzureGenerator, error) {
+func NewAzureGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient kubernetes.Interface) (*AzureGenerator, error) {
 	ctx := context.TODO()
 
 	azureRole := &engineapi.AzureRole{}
@@ -68,84 +49,30 @@ func NewAzureGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map
 		return nil, err
 	}
 
-	se := &engineapi.SecretEngine{}
-	if err := kc.Get(ctx, types.NamespacedName{Namespace: srb.Namespace, Name: azureRole.Spec.SecretEngineRef.Name}, se); err != nil {
-		return nil, err
-	}
-
-	u, err := workload.GetUnsealer(ctx, kubeClient, se.Spec.VaultRef.Namespace, se.Spec.VaultRef.Name)
+	base, err := api.NewBaseGenerator(ctx, role, srb, azureRole.Spec.SecretEngineRef.Name, keys, kc, kubeClient)
 	if err != nil {
 		return nil, err
 	}
 
 	return &AzureGenerator{
-		role:        role,
-		srb:         srb,
-		se:          se,
-		keys:        keys,
-		kc:          kc,
-		clusterName: u.Arg("--cluster-name="),
-		distributed: u.Distributed,
-		kubeClient:  kubeClient,
+		BaseGenerator: base,
 	}, nil
 }
 
 func (g *AzureGenerator) Generate() (string, error) {
 	azureRole := &engineapi.AzureRole{}
-	if err := g.kc.Get(context.TODO(), types.NamespacedName{Namespace: g.srb.Namespace, Name: g.role[1]}, azureRole); err != nil {
+	if err := g.KC.Get(context.TODO(), types.NamespacedName{Namespace: g.SRB.Namespace, Name: g.Role[1]}, azureRole); err != nil {
 		return "", err
 	}
 
-	for key := range g.keys {
-		if _, ok := available[key]; !ok {
-			var klist []string
-			for k := range available {
-				klist = append(klist, k)
-			}
-			return "", errors.Errorf("key %s not available for roleKind %s\navailable keys are: %s", key, g.role[0], strings.Join(klist, ", "))
-		}
-	}
-
-	var object []SecretObject
-	for key, mapping := range g.keys {
-		doc := g.GetSecretObject(key, mapping, azureRole)
-		object = append(object, *doc)
-	}
-
-	data, err := yaml.Marshal(object)
-	if err != nil {
-		return "", err
-	}
-
-	return string(data), nil
-}
-
-func (g *AzureGenerator) GetVaultServerURL() (string, error) {
-	if g.distributed {
-		return workload.AppBindingURL(context.TODO(), g.kubeClient, g.se.Spec.VaultRef.Namespace, g.se.Spec.VaultRef.Name)
-	}
-
-	vs := &vaultv1a2.VaultServer{}
-	if err := g.kc.Get(context.TODO(), types.NamespacedName{Namespace: g.se.Spec.VaultRef.Namespace, Name: g.se.Spec.VaultRef.Name}, vs); err != nil {
-		return "", err
-	}
-
-	address := fmt.Sprintf("%s://%s.%s:8200", vs.Scheme(), vs.Name, vs.Namespace)
-	return address, nil
-}
-
-func (g *AzureGenerator) GetVaultRoleName() (string, error) {
-	vpb := &policyapi.VaultPolicyBinding{}
-	if err := g.kc.Get(context.TODO(), types.NamespacedName{Namespace: g.se.Spec.VaultRef.Namespace, Name: g.srb.VaultPolicyBindingName()}, vpb); err != nil {
-		return "", err
-	}
-
-	return vpb.Spec.VaultRoleName, nil
+	return g.MarshalObjects(available, func(key, mapping string) *SecretObject {
+		return g.GetSecretObject(key, mapping, azureRole)
+	})
 }
 
 func (g *AzureGenerator) GetSecretObject(key, mapping string, azureRole *engineapi.AzureRole) *SecretObject {
-	sePath := fmt.Sprintf("k8s.%s.%s.%s.%s", g.clusterName, g.se.GetSecretEngineType(), g.se.Namespace, g.se.Name)
-	roleName := fmt.Sprintf("k8s.%s.%s.%s", g.clusterName, azureRole.Namespace, azureRole.Name)
+	sePath := g.SecretEnginePath()
+	roleName := g.RoleName(azureRole.Namespace, azureRole.Name)
 	path := fmt.Sprintf("%s/creds/%s", sePath, roleName)
 
 	return &SecretObject{
