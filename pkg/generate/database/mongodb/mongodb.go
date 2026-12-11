@@ -33,7 +33,7 @@ type MongoGenerator struct {
 
 var _ api.GeneratorInterface = &MongoGenerator{}
 
-func NewMongoGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient *kubernetes.Clientset) (*MongoGenerator, error) {
+func NewMongoGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient kubernetes.Interface) (*MongoGenerator, error) {
 	gen, err := database.NewDatabaseGenerator(role, srb, keys, kc, kubeClient)
 	if err != nil {
 		return nil, err

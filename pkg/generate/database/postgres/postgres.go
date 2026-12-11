@@ -33,7 +33,7 @@ type PostgresGenerator struct {
 
 var _ api.GeneratorInterface = &PostgresGenerator{}
 
-func NewPostgresGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient *kubernetes.Clientset) (*PostgresGenerator, error) {
+func NewPostgresGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient kubernetes.Interface) (*PostgresGenerator, error) {
 	gen, err := database.NewDatabaseGenerator(role, srb, keys, kc, kubeClient)
 	if err != nil {
 		return nil, err

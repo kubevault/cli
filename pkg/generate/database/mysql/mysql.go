@@ -33,7 +33,7 @@ type MySQLGenerator struct {
 
 var _ api.GeneratorInterface = &MySQLGenerator{}
 
-func NewMySQLGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient *kubernetes.Clientset) (*MySQLGenerator, error) {
+func NewMySQLGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient kubernetes.Interface) (*MySQLGenerator, error) {
 	gen, err := database.NewDatabaseGenerator(role, srb, keys, kc, kubeClient)
 	if err != nil {
 		return nil, err

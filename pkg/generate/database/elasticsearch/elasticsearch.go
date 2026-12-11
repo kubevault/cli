@@ -33,7 +33,7 @@ type ElasticsearchGenerator struct {
 
 var _ api.GeneratorInterface = &ElasticsearchGenerator{}
 
-func NewElasticsearchGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient *kubernetes.Clientset) (*ElasticsearchGenerator, error) {
+func NewElasticsearchGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient kubernetes.Interface) (*ElasticsearchGenerator, error) {
 	gen, err := database.NewDatabaseGenerator(role, srb, keys, kc, kubeClient)
 	if err != nil {
 		return nil, err

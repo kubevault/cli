@@ -33,7 +33,7 @@ type MariaDBGenerator struct {
 
 var _ api.GeneratorInterface = &MariaDBGenerator{}
 
-func NewMariaDBGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient *kubernetes.Clientset) (*MariaDBGenerator, error) {
+func NewMariaDBGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient kubernetes.Interface) (*MariaDBGenerator, error) {
 	gen, err := database.NewDatabaseGenerator(role, srb, keys, kc, kubeClient)
 	if err != nil {
 		return nil, err

@@ -33,7 +33,7 @@ type RedisGenerator struct {
 
 var _ api.GeneratorInterface = &RedisGenerator{}
 
-func NewRedisGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient *kubernetes.Clientset) (*RedisGenerator, error) {
+func NewRedisGenerator(role []string, srb *engineapi.SecretRoleBinding, keys map[string]string, kc client.Client, kubeClient kubernetes.Interface) (*RedisGenerator, error) {
 	gen, err := database.NewDatabaseGenerator(role, srb, keys, kc, kubeClient)
 	if err != nil {
 		return nil, err

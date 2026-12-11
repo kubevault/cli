@@ -125,8 +125,7 @@ func IsSupportedRole(kind string) bool {
 
 type DatabaseGenerator struct {
 	*api.BaseGenerator
-	spec    roleSpec
-	roleObj client.Object
+	spec roleSpec
 }
 
 var _ api.GeneratorInterface = &DatabaseGenerator{}
@@ -151,7 +150,6 @@ func NewDatabaseGenerator(role []string, srb *engineapi.SecretRoleBinding, keys 
 	return &DatabaseGenerator{
 		BaseGenerator: base,
 		spec:          spec,
-		roleObj:       roleObj,
 	}, nil
 }
 
