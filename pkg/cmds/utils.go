@@ -139,8 +139,12 @@ func UpdateSecretAccessRequestCondition(kc client.Client, req metav1.ObjectMeta,
 
 func isApplicable(kc client.Client, req *engineapi.SecretAccessRequest, cond kmapi.Condition, conditions []kmapi.Condition) error {
 	if cond == secretAccessRevokeCond && !condutil.IsConditionTrue(conditions, engineapi.ConditionRequestExpired) && req.Spec.RoleRef.Kind == engineapi.ResourceKindGCPRole {
+		roleNS := req.Spec.RoleRef.Namespace
+		if roleNS == "" {
+			roleNS = req.Namespace
+		}
 		role := &engineapi.GCPRole{}
-		if err := kc.Get(context.TODO(), types.NamespacedName{Namespace: req.Namespace, Name: req.Spec.RoleRef.Name}, role); err != nil {
+		if err := kc.Get(context.TODO(), types.NamespacedName{Namespace: roleNS, Name: req.Spec.RoleRef.Name}, role); err != nil {
 			return err
 		}
 		if role.Spec.SecretType == engineapi.GCPSecretAccessToken {

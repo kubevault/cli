@@ -27,6 +27,7 @@ import (
 	vaultv1a2 "kubevault.dev/apimachinery/apis/kubevault/v1alpha2"
 	policyapi "kubevault.dev/apimachinery/apis/policy/v1alpha1"
 	"kubevault.dev/cli/pkg/generate"
+	"kubevault.dev/cli/pkg/generate/api"
 
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
@@ -53,6 +54,7 @@ type generateOption struct {
 	secretRoleBinding string
 	vaultRole         string
 	keys              map[string]string
+	secretArgs        map[string]string
 	output            string
 	vaultCACertPath   string
 }
@@ -87,6 +89,7 @@ func (o *generateOption) AddSecretProviderClassFlags(fs *pflag.FlagSet) {
 	fs.StringVarP(&o.vaultRole, "vaultrole", "r", o.vaultRole, "vault role. RoleKind/name")
 	fs.StringVarP(&o.secretRoleBinding, "secretrolebinding", "b", o.secretRoleBinding, "secret role binding. namespace/name")
 	fs.StringToStringVar(&o.keys, "keys", o.keys, "Key/Value map used to store the keys to read and their mapping keys. secretKey=objectName")
+	fs.StringToStringVar(&o.secretArgs, "secret-args", o.secretArgs, "Key/Value map of arguments passed to Vault when generating secrets (e.g. common_name=example.com for PKIRole).")
 	fs.StringVarP(&o.output, "output", "o", o.output, "output format yaml/json. default to yaml")
 	fs.StringVarP(&o.vaultCACertPath, "vault-ca-cert-path", "p", o.vaultCACertPath, "vault CA cert path in secret provider, default to Insecure mode.")
 }
@@ -189,7 +192,7 @@ func (o *generateOption) generate(clientGetter genericclioptions.RESTClientGette
 	return nil
 }
 
-func (s *SecretProviderClassOptions) generateSecretObjects(kc client.Client, kubeClient *kubernetes.Clientset) (string, error) {
+func (s *SecretProviderClassOptions) generateSecretObjects(kc client.Client, kubeClient kubernetes.Interface) (string, error) {
 	if kc == nil || kubeClient == nil {
 		return "", errors.New("kc/kubeClient is nil")
 	}
@@ -225,7 +228,7 @@ func (s *SecretProviderClassOptions) generateSecretObjects(kc client.Client, kub
 		return "", errors.Errorf("%s/%s not found in secretrolebinding", role[0], role[1])
 	}
 
-	gen, err := generate.NewGenerator(role, srbObj, s.options.keys, kc, kubeClient)
+	gen, err := generate.NewGenerator(role, srbObj, s.options.keys, kc, kubeClient, api.WithSecretArgs(s.options.secretArgs))
 	if err != nil {
 		return "", err
 	}
