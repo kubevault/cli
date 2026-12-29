@@ -91,7 +91,8 @@ func New(vs *vaultv1a2.VaultServer, kubeClient kubernetes.Interface) (*TokenKeyI
 		}
 	}
 
-	cfg, err := config.LoadDefaultConfig(context.TODO(),
+	cfg, err := config.LoadDefaultConfig(
+		context.TODO(),
 		config.WithRegion(vs.Spec.Unsealer.Mode.AwsKmsSsm.Region),
 	)
 	if err != nil {
