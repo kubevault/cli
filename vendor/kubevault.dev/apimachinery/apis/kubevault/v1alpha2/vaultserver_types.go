@@ -19,6 +19,7 @@ package v1alpha2
 import (
 	core "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	kmapi "kmodules.xyz/client-go/api/v1"
 	mona "kmodules.xyz/monitoring-agent-api/api/v1"
 	ofst "kmodules.xyz/offshoot-api/api/v1"
@@ -176,7 +177,50 @@ type VaultServerSpec struct {
 	// are filled in by the operator.
 	// +optional
 	RelayTemplate *VaultRelayTemplate `json:"relayTemplate,omitempty"`
+
+	// Distributed, if true, deploys Vault as a CattleSet across the data centers of the
+	// PlacementPolicy in spec.podTemplate.spec.podPlacementPolicy.
+	// Requires PostgreSQL storage with HA enabled. Immutable.
+	// +optional
+	Distributed bool `json:"distributed,omitempty"`
+
+	// DistributedConfig configures a distributed VaultServer. Requires distributed: true.
+	// +optional
+	DistributedConfig *DistributedConfig `json:"distributedConfig,omitempty"`
 }
+
+// DistributedConfig holds the optional settings of a distributed VaultServer.
+type DistributedConfig struct {
+	// SitePatches are strategic merge patches applied to the rendered Deployment of a
+	// named cluster. They cannot change replicas or selector.
+	// +optional
+	SitePatches []SitePatch `json:"sitePatches,omitempty"`
+
+	// RolloutOrder sequences the data centers during a pod template change.
+	// Defaults to StandbyFirst.
+	// +optional
+	RolloutOrder RolloutOrder `json:"rolloutOrder,omitempty"`
+}
+
+// SitePatch is a patch applied to the objects rendered for one cluster.
+type SitePatch struct {
+	// ClusterName is the name of the cluster as it appears in the PlacementPolicy.
+	ClusterName string `json:"clusterName"`
+
+	// Patch is a strategic merge patch over the rendered Deployment.
+	// +kubebuilder:pruning:PreserveUnknownFields
+	Patch runtime.RawExtension `json:"patch"`
+}
+
+// RolloutOrder is the order in which data centers receive a pod template change.
+// +kubebuilder:validation:Enum=StandbyFirst;OneSiteAtATime;Parallel
+type RolloutOrder string
+
+const (
+	RolloutOrderStandbyFirst   RolloutOrder = "StandbyFirst"
+	RolloutOrderOneSiteAtATime RolloutOrder = "OneSiteAtATime"
+	RolloutOrderParallel       RolloutOrder = "Parallel"
+)
 
 // VaultRelayTemplate is the subset of VaultRelaySpec a hub admin may pre-set for
 // placement-driven spoke relay deployments.

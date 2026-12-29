@@ -15468,6 +15468,48 @@ spec:
                       type: object
                   type: object
                 type: array
+              distributed:
+                description: |-
+                  Distributed, if true, deploys Vault as a CattleSet across the data centers of the
+                  PlacementPolicy in spec.podTemplate.spec.podPlacementPolicy.
+                  Requires PostgreSQL storage with HA enabled. Immutable.
+                type: boolean
+              distributedConfig:
+                description: 'DistributedConfig configures a distributed VaultServer.
+                  Requires distributed: true.'
+                properties:
+                  rolloutOrder:
+                    description: |-
+                      RolloutOrder sequences the data centers during a pod template change.
+                      Defaults to StandbyFirst.
+                    enum:
+                    - StandbyFirst
+                    - OneSiteAtATime
+                    - Parallel
+                    type: string
+                  sitePatches:
+                    description: |-
+                      SitePatches are strategic merge patches applied to the rendered Deployment of a
+                      named cluster. They cannot change replicas or selector.
+                    items:
+                      description: SitePatch is a patch applied to the objects rendered
+                        for one cluster.
+                      properties:
+                        clusterName:
+                          description: ClusterName is the name of the cluster as it
+                            appears in the PlacementPolicy.
+                          type: string
+                        patch:
+                          description: Patch is a strategic merge patch over the rendered
+                            Deployment.
+                          type: object
+                          x-kubernetes-preserve-unknown-fields: true
+                      required:
+                      - clusterName
+                      - patch
+                      type: object
+                    type: array
+                type: object
               exposePrimary:
                 description: |-
                   ExposePrimary, when true, makes the operator create an additional

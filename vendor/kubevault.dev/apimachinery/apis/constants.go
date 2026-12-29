@@ -128,6 +128,17 @@ const (
 	// the backend does not support namespaces; isolation is inert and SecretEngines
 	// resolve to the root namespace.
 	VaultServerTenantIsolationUnsupported = "TenantIsolationUnsupported"
+
+	// VaultServerLeaderInActiveDC is true when the active Vault node runs in the primary data center.
+	VaultServerLeaderInActiveDC = "LeaderInActiveDC"
+	// VaultServerDRCoordinationReady is false when the primary-DC Lease or the guard token is unusable.
+	VaultServerDRCoordinationReady = "DRCoordinationReady"
+	// VaultServerUnsealKeysDistributed is true when the unseal keys are applied in every Member cluster.
+	VaultServerUnsealKeysDistributed = "UnsealKeysDistributed"
+	// VaultServerKubernetesAuthConfigured is false when the operator cannot configure Vault's Kubernetes auth.
+	VaultServerKubernetesAuthConfigured = "KubernetesAuthConfigured"
+	// VaultServerInitKeysConsistent is false when Vault's init state and the hub key Secret disagree.
+	VaultServerInitKeysConsistent = "InitKeysConsistent"
 )
 
 const (
@@ -145,6 +156,11 @@ const (
 	// references are not allowed, so labels replace ownership.
 	LabelVaultServerName      = "kubevault.com/vaultserver-name"
 	LabelVaultServerNamespace = "kubevault.com/vaultserver-namespace"
+
+	// Labels on a distributed VaultServer's ManifestWorks; separate keys keep the spoke relay controller from matching them.
+	LabelDCDRVaultServerName      = "dcdr.kubevault.com/vaultserver-name"
+	LabelDCDRVaultServerNamespace = "dcdr.kubevault.com/vaultserver-namespace"
+	LabelDCDRPurpose              = "dcdr.kubevault.com/purpose"
 )
 
 const (
