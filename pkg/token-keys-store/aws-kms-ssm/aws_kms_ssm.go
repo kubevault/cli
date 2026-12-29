@@ -26,10 +26,11 @@ import (
 	"kubevault.dev/cli/pkg/token-keys-store/api"
 	"kubevault.dev/cli/pkg/token-keys-store/keyprefix"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/kms"
-	"github.com/aws/aws-sdk-go/service/ssm"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/kms"
+	"github.com/aws/aws-sdk-go-v2/service/ssm"
+	ssmtypes "github.com/aws/aws-sdk-go-v2/service/ssm/types"
 	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -41,8 +42,8 @@ const (
 )
 
 type TokenKeyInfo struct {
-	ssmService *ssm.SSM
-	kmsService *kms.KMS
+	ssmService *ssm.Client
+	kmsService *kms.Client
 	vs         *vaultv1a2.VaultServer
 	kubeClient kubernetes.Interface
 }
@@ -90,22 +91,17 @@ func New(vs *vaultv1a2.VaultServer, kubeClient kubernetes.Interface) (*TokenKeyI
 		}
 	}
 
-	sess, err := session.NewSession(
-		&aws.Config{
-			CredentialsChainVerboseErrors: func() *bool {
-				f := true
-				return &f
-			}(),
-			Region: aws.String(vs.Spec.Unsealer.Mode.AwsKmsSsm.Region),
-		},
+	cfg, err := config.LoadDefaultConfig(
+		context.TODO(),
+		config.WithRegion(vs.Spec.Unsealer.Mode.AwsKmsSsm.Region),
 	)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to create session")
+		return nil, errors.Wrap(err, "failed to load aws config")
 	}
 
 	return &TokenKeyInfo{
-		kmsService: kms.New(sess),
-		ssmService: ssm.New(sess),
+		kmsService: kms.NewFromConfig(cfg),
+		ssmService: ssm.NewFromConfig(cfg),
 		kubeClient: kubeClient,
 		vs:         vs,
 	}, nil
@@ -113,12 +109,10 @@ func New(vs *vaultv1a2.VaultServer, kubeClient kubernetes.Interface) (*TokenKeyI
 
 func (ti *TokenKeyInfo) Get(key string) (string, error) {
 	req := &ssm.GetParametersInput{
-		Names: []*string{
-			aws.String(key),
-		},
+		Names:          []string{key},
 		WithDecryption: aws.Bool(false),
 	}
-	params, err := ti.ssmService.GetParameters(req)
+	params, err := ti.ssmService.GetParameters(context.TODO(), req)
 	if err != nil {
 		return "", errors.Wrap(err, "failed to get key from ssm")
 	}
@@ -126,18 +120,18 @@ func (ti *TokenKeyInfo) Get(key string) (string, error) {
 		return "", errors.New("failed to get key from ssm; empty response")
 	}
 	// Since len of the params is greater than zero
-	sDec, err := base64.StdEncoding.DecodeString(*params.Parameters[0].Value)
+	sDec, err := base64.StdEncoding.DecodeString(aws.ToString(params.Parameters[0].Value))
 	if err != nil {
 		return "", errors.Wrap(err, "failed to base64-decode")
 	}
 
 	awsKmsSsmSpec := ti.vs.Spec.Unsealer.Mode.AwsKmsSsm
-	decryptOutput, err := ti.kmsService.Decrypt(&kms.DecryptInput{
+	decryptOutput, err := ti.kmsService.Decrypt(context.TODO(), &kms.DecryptInput{
 		CiphertextBlob: sDec,
-		EncryptionContext: map[string]*string{
-			"Tool": aws.String("vault-unsealer"),
+		EncryptionContext: map[string]string{
+			"Tool": "vault-unsealer",
 		},
-		GrantTokens: []*string{},
+		GrantTokens: []string{},
 		KeyId:       aws.String(awsKmsSsmSpec.KmsKeyID),
 	})
 	if err != nil {
@@ -152,7 +146,7 @@ func (ti *TokenKeyInfo) Delete(key string) error {
 		Name: aws.String(key),
 	}
 
-	_, err := ti.ssmService.DeleteParameter(req)
+	_, err := ti.ssmService.DeleteParameter(context.TODO(), req)
 	if err != nil {
 		return errors.Errorf("failed to delete key from ssm with %s", err.Error())
 	}
@@ -163,13 +157,13 @@ func (ti *TokenKeyInfo) Delete(key string) error {
 func (ti *TokenKeyInfo) Set(key, value string) error {
 	awsKmsSsmSpec := ti.vs.Spec.Unsealer.Mode.AwsKmsSsm
 
-	out, err := ti.kmsService.Encrypt(&kms.EncryptInput{
+	out, err := ti.kmsService.Encrypt(context.TODO(), &kms.EncryptInput{
 		KeyId:     aws.String(awsKmsSsmSpec.KmsKeyID),
 		Plaintext: []byte(value),
-		EncryptionContext: map[string]*string{
-			"Tool": aws.String("vault-unsealer"),
+		EncryptionContext: map[string]string{
+			"Tool": "vault-unsealer",
 		},
-		GrantTokens: []*string{},
+		GrantTokens: []string{},
 	})
 	if err != nil {
 		return err
@@ -179,11 +173,11 @@ func (ti *TokenKeyInfo) Set(key, value string) error {
 		Description: aws.String("vault-unsealer"),
 		Name:        aws.String(key),
 		Overwrite:   aws.Bool(true),
-		Type:        aws.String("String"),
+		Type:        ssmtypes.ParameterTypeString,
 		Value:       aws.String(base64.StdEncoding.EncodeToString(out.CiphertextBlob)),
 	}
 
-	_, err = ti.ssmService.PutParameter(req)
+	_, err = ti.ssmService.PutParameter(context.TODO(), req)
 	return err
 }
 
