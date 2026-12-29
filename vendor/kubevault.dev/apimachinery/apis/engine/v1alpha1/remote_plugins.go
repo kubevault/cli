@@ -23,34 +23,36 @@ import "fmt"
 // operations over mTLS gRPC to the in-process built-in plugin running on
 // the named spoke.
 const (
-	RemotePostgresDatabasePlugin    = "remote-postgres-plugin"
-	RemoteMySQLDatabasePlugin       = "remote-mysql-plugin"
-	RemoteRedisDatabasePlugin       = "remote-redis-plugin"
-	RemoteValkeyDatabasePlugin      = "remote-valkey-plugin"
-	RemoteDruidDatabasePlugin       = "remote-druid-plugin"
-	RemoteEtcdDatabasePlugin        = "remote-etcd-plugin"
-	RemoteHanaDBDatabasePlugin      = "remote-hana-plugin"
-	RemoteIgniteDatabasePlugin      = "remote-ignite-plugin"
-	RemoteKafkaDatabasePlugin       = "remote-kafka-plugin"
-	RemoteMilvusDatabasePlugin      = "remote-milvus-plugin"
-	RemoteMSSQLServerDatabasePlugin = "remote-mssql-plugin"
-	RemoteNeo4jDatabasePlugin       = "remote-neo4j-plugin"
-	RemoteOracleDatabasePlugin      = "remote-oracle-plugin"
-	RemoteQdrantDatabasePlugin      = "remote-qdrant-plugin"
-	RemoteRabbitMQDatabasePlugin    = "remote-rabbitmq-plugin"
-	RemoteSolrDatabasePlugin        = "remote-solr-plugin"
-	RemoteWeaviateDatabasePlugin    = "remote-weaviate-plugin"
+	RemotePostgresDatabasePlugin      = "remote-postgres-plugin"
+	RemoteMySQLDatabasePlugin         = "remote-mysql-plugin"
+	RemoteRedisDatabasePlugin         = "remote-redis-plugin"
+	RemoteValkeyDatabasePlugin        = "remote-valkey-plugin"
+	RemoteDruidDatabasePlugin         = "remote-druid-plugin"
+	RemoteElasticsearchDatabasePlugin = "remote-elasticsearch-plugin"
+	RemoteEtcdDatabasePlugin          = "remote-etcd-plugin"
+	RemoteHanaDBDatabasePlugin        = "remote-hana-plugin"
+	RemoteIgniteDatabasePlugin        = "remote-ignite-plugin"
+	RemoteKafkaDatabasePlugin         = "remote-kafka-plugin"
+	RemoteMilvusDatabasePlugin        = "remote-milvus-plugin"
+	RemoteMongoDBDatabasePlugin       = "remote-mongodb-plugin"
+	RemoteMSSQLServerDatabasePlugin   = "remote-mssql-plugin"
+	RemoteNeo4jDatabasePlugin         = "remote-neo4j-plugin"
+	RemoteOracleDatabasePlugin        = "remote-oracle-plugin"
+	RemoteQdrantDatabasePlugin        = "remote-qdrant-plugin"
+	RemoteRabbitMQDatabasePlugin      = "remote-rabbitmq-plugin"
+	RemoteSolrDatabasePlugin          = "remote-solr-plugin"
+	RemoteWeaviateDatabasePlugin      = "remote-weaviate-plugin"
 )
 
 // RemoteDatabasePlugin maps a database engine kind to the hub-side proxy
 // plugin used when the Vault AppBinding is of deployment type RemoteRelay.
-// Engine kinds without a remote plugin (mongodb, elasticsearch) return an
-// error so misconfigurations fail loudly instead of silently writing a
-// local plugin name into a hub mount.
+// Unknown kinds return an error instead of a local plugin name.
 func RemoteDatabasePlugin(engineKind string) (string, error) {
 	switch engineKind {
 	case "druid":
 		return RemoteDruidDatabasePlugin, nil
+	case "elasticsearch":
+		return RemoteElasticsearchDatabasePlugin, nil
 	case "etcd":
 		return RemoteEtcdDatabasePlugin, nil
 	case "hanadb":
@@ -64,6 +66,8 @@ func RemoteDatabasePlugin(engineKind string) (string, error) {
 		return RemoteMySQLDatabasePlugin, nil
 	case "milvus":
 		return RemoteMilvusDatabasePlugin, nil
+	case "mongodb":
+		return RemoteMongoDBDatabasePlugin, nil
 	case "mssqlserver":
 		return RemoteMSSQLServerDatabasePlugin, nil
 	case "neo4j":
@@ -85,6 +89,6 @@ func RemoteDatabasePlugin(engineKind string) (string, error) {
 	case "weaviate":
 		return RemoteWeaviateDatabasePlugin, nil
 	default:
-		return "", fmt.Errorf("database engine %q is not supported through the OpenBao spoke relay; supported: druid, etcd, hanadb, ignite, kafka, mariadb, milvus, mssqlserver, mysql, neo4j, oracle, postgres, qdrant, rabbitmq, redis, solr, valkey, weaviate", engineKind)
+		return "", fmt.Errorf("database engine %q is not supported through the OpenBao spoke relay; supported: druid, elasticsearch, etcd, hanadb, ignite, kafka, mariadb, milvus, mongodb, mssqlserver, mysql, neo4j, oracle, postgres, qdrant, rabbitmq, redis, solr, valkey, weaviate", engineKind)
 	}
 }

@@ -17,6 +17,8 @@ limitations under the License.
 package v1alpha2
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -81,6 +83,49 @@ func (v VaultServer) PolicyNameForAuthMethod(typ AuthMethodType, path string) st
 
 func (v VaultServer) AppBindingName() string {
 	return v.Name
+}
+
+// IsDistributed reports whether the VaultServer runs across data centers.
+func (v VaultServer) IsDistributed() bool {
+	return v.Spec.Distributed
+}
+
+// DCDRSiteConfigMapName returns the name of the per-cluster ConfigMap whose "dc" key holds the cluster name.
+func (v VaultServer) DCDRSiteConfigMapName() string {
+	return meta_util.NameWithSuffix(v.Name, "site")
+}
+
+// DCDRGuardTokenSecretName returns the name of the Secret holding the guard's step-down token.
+func (v VaultServer) DCDRGuardTokenSecretName() string {
+	return meta_util.NameWithSuffix(v.Name, "dc-dr-guard-token")
+}
+
+// DCDRInternalServiceName returns the name of the headless Service for data center dc.
+func (v VaultServer) DCDRInternalServiceName(dc string) string {
+	return meta_util.NameWithSuffix(v.ServiceName(VaultServerServiceInternal), dc)
+}
+
+// DCDRNameHash returns a short hash of namespace/name that keeps names outside the VaultServer namespace unique.
+func (v VaultServer) DCDRNameHash() string {
+	h := sha256.Sum256([]byte(v.Namespace + "/" + v.Name))
+	return hex.EncodeToString(h[:])[:8]
+}
+
+// DCDRManifestWorkName returns the name of the companion ManifestWork for purpose.
+func (v VaultServer) DCDRManifestWorkName(purpose string) string {
+	return fmt.Sprintf("%s-%s-%s", v.Name, v.DCDRNameHash(), purpose)
+}
+
+// DCDRManifestWorkLabels returns the labels of a companion ManifestWork.
+func (v VaultServer) DCDRManifestWorkLabels(purpose string) map[string]string {
+	l := map[string]string{
+		apis.LabelDCDRVaultServerName:      v.Name,
+		apis.LabelDCDRVaultServerNamespace: v.Namespace,
+	}
+	if purpose != "" {
+		l[apis.LabelDCDRPurpose] = purpose
+	}
+	return l
 }
 
 // SpokeRelayName is the shared name for per-cluster spoke relay resources on

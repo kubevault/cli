@@ -48,8 +48,9 @@ func (vr VaultRelay) ServiceAccountName() string {
 	return vr.Name
 }
 
+// PodName returns the relay pod's name, the VaultRelay's own name.
 func (vr VaultRelay) PodName() string {
-	return meta_util.NameWithSuffix(vr.Name, "relay")
+	return vr.Name
 }
 
 func (vr VaultRelay) AppBindingName() string {
